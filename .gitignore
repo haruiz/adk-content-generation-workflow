@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv/
+
+# Local configuration and editor files
+.env
+.idea/
+.vscode/
+.DS_Store
+
+# Notebook state and generated media
+.ipynb_checkpoints/
+outputs/

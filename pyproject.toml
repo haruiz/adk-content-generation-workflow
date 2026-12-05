@@ -1,0 +1,17 @@
+[project]
+name = "adk-content-generation-workflow"
+version = "0.1.0"
+description = "Talk demos for content creation workflows with Google ADK and Gemini media models"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [
+    { name = "Henry Ruiz" },
+    { name = "Margaret Maynard-Reid" },
+]
+dependencies = [
+    "google-adk[extensions]>=2.16.0",
+    "google-genai>=2.34,<3",
+    "jupyter>=1.1.1",
+    "pillow>=13.0.0",
+    "python-dotenv>=1.2.4",
+]
