@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from base64 import b64encode
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -479,532 +480,96 @@ STANDALONE_CELLS = [
 AGENT_CELLS = [
     markdown(
         """
-        # Approach 2 · Create a video clip with Google ADK agents
+        # Approach 2 · Producing a short film with ADK agents
 
-        **Henry Ruiz and Margaret Maynard-Reid**  
-        Prepared for **Content Creation Workflow with Google ADK**, presented at **Miami DevFest**.
+        **Henry Ruiz and Margaret Maynard-Reid** · **Content Creation Workflow with Google ADK**, Miami DevFest.
 
-        In this notebook, you’ll learn how to use Google ADK agents to turn a creative brief into a shot plan, review the screenplay and prompts before production, and give a production agent access to a tool that creates the reference image and video in order.
+        A fox finds a lantern in a foggy forest. That’s all you have at first. What should the audience see before the lantern lights up? What should they hear? In this walkthrough, you’re the producer turning that idea into an 18-second film. You make the creative calls while an ADK crew takes the story from an opening idea to a finished cut.
         """
     ),
-    *CREATIVE_BRIEF_CELLS,
     markdown(
         """
-        ## Follow the brief through the crew
+        ## What is ADK?
 
-        ```mermaid
-        flowchart TD
-            A[Story idea] --> P[Producer agent]
-            P --> W[Screenwriter agent]
-            P --> S[Shot designer agent]
-            W --> P
-            S --> P
-            P --> H{Human approves plan?}
-            H -->|Revise| P
-            H -->|Approve| R[Production agent]
-            R --> I[Image generation tool]
-            I --> V[Video generation tool]
-            V --> O[Saved film assets]
+        Google’s **Agent Development Kit (ADK)** is a framework for building and running AI agents. An **agent** uses a model and instructions to do a job. You can give it tools when it needs to call code or use an API. A **workflow** defines how work moves between stages, including when to ask a person for input. In this demo, ADK Web gives you a chat interface and a trace for following those decisions.
+
+        ### Create a basic scene-ideas agent
+
+        Create a folder named `scene_ideas` at the repository root. Save this example as `scene_ideas/agent.py`.
+
+        ```python
+        from google.adk.agents import Agent
+
+        root_agent = Agent(
+            name="scene_ideas",
+            model="gemini-flash-latest",
+            instruction=(
+                "Help a film producer brainstorm opening scenes. "
+                "Given a story idea, suggest three distinct opening shots. "
+                "Describe what the audience sees and hears in each shot."
+            ),
+        )
         ```
 
-        The crew works from one brief. The screenwriter drafts the scene, the shot designer turns it into two prompts, and the producer brings them back for your review.
+        ADK loads `root_agent` as the entry point. The `name` identifies the agent, `model` selects the model, and `instruction` describes the job and expected response.
+
+        Once Gemini access is configured, start ADK Web from the repository root with `uv run adk web .` and select **scene_ideas**. Try “A fox finds a lantern in a foggy forest.” If one of the opening shots catches your eye, use it as creative direction when you brief the production crew below.
+
+        [ADK Python quickstart](https://adk.dev/get-started/python/)
         """
     ),
     markdown(
         """
-        ## Set up the crew’s workspace
+        ## From a fox in the fog to a finished cut
 
-        This notebook uses the same `.env` file and media APIs as the standalone version. Google ADK adds agents, sessions, tool calls, and event tracing around them.
+        **The brief starts with a picture.** You attach a reference image of the fox in a blue-gray forest and describe how it finds a lantern. The Movie Brief Reader has the setting and the action, but the crew still needs to know how long the film should run and whether anyone speaks. You reply, “18 seconds, with narration and no character dialogue.” Now the Screenwriter has a brief to work from.
 
-        **API use.** Loads the Gemini SDK and Google ADK, reads the API key, and sets the model names. No request is sent.
+        **You catch a pacing problem on the page.** Imagine the first draft shows the lantern glowing in the opening shot. You want the audience to discover it with the fox, so you answer **no** at the approval prompt and give one note: “Keep the lantern dark until the second shot.” The Screenwriter revises the draft and asks you to review it again. When the reveal lands where you want it, you answer **yes**.
+
+        **The approved reveal becomes a shot plan.** The Storyboard agent turns the screenplay into two nine-second clips. The first can end with the fox’s paw just above the dark lantern. The second can pick up from the same pose as the lantern lights and warms the fog. That continuity detail gives Cinematography a concrete instruction about what must match across the cut.
+
+        **You watch the cut.** Cinematography uses the shot plan and reference image to render the clips in order and join them into an MP4. Now you can watch the reveal as the audience would. If the cut feels abrupt, you can open the individual clips and compare where the fox ends one shot and starts the next.
+
+        The late reveal began as your note on a draft and became a specific instruction for the next two agents. That’s the benefit of dividing the work: you can make a story decision while it’s still a script edit, before it becomes a video rerender.
         """
     ),
-    code(
-        '''
-        import base64
-        import json
-        import mimetypes
-        import os
-        from io import BytesIO
-        from pathlib import Path
-        from tempfile import mkdtemp
-
-        from dotenv import find_dotenv, load_dotenv
-        from google import genai
-        from google.adk.agents import Agent
-        from google.adk.models.google_llm import Gemini
-        from google.adk.runners import Runner
-        from google.adk.sessions import InMemorySessionService
-        from google.adk.tools.agent_tool import AgentTool
-        from google.genai import types
-        from IPython.display import Image as NotebookImage
-        from IPython.display import Markdown, Video as NotebookVideo, display
-        from PIL import Image
-
-        load_dotenv(find_dotenv())
-
-        TEXT_MODEL = "gemini-4-hydrogen"
-        IMAGE_MODEL = "gemini-nano-banana-2.1"
-        VIDEO_MODEL = "gemini-omni-1.2-flash"
-        OUTPUT_ROOT = Path("outputs")
-        OUTPUT_ROOT.mkdir(exist_ok=True)
-
-        if not os.getenv("GEMINI_API_KEY"):
-            raise RuntimeError("Set GEMINI_API_KEY in .env before running this notebook.")
-        '''
-    ),
-    markdown(
-        """
-        ## Prepare the image and video tools
-
-        **API use.** Defines two Gemini Interactions API calls for use in production. Nano Banana takes the reference prompt and returns an opening image. Gemini Omni takes that saved image and the video prompt and returns a clip. Running this cell only defines the functions.
-        """
-    ),
-    code(
-        '''
-        def generate_image(
-            prompt: str,
-            output_path: str,
-            aspect_ratio: str = "16:9",
-        ) -> dict[str, str | None]:
-            """Generate an opening-frame reference and save it as a PNG.
-
-            Args:
-                prompt: Visual description of character, setting, framing, and light.
-                output_path: New PNG path supplied by the workflow.
-                aspect_ratio: Requested image aspect ratio.
-
-            Returns:
-                Absolute image path and the Gemini interaction ID.
-
-            Raises:
-                ValueError: If `output_path` is not a PNG path.
-                FileExistsError: If the destination already exists.
-                RuntimeError: If Gemini returns no image data.
+    dict(
+        markdown(
             """
-            destination = Path(output_path).resolve()
-            if destination.suffix.lower() != ".png":
-                raise ValueError("The output path must end in .png.")
-            if destination.exists():
-                raise FileExistsError(destination)
+            ## Follow the production workflow
 
-            with genai.Client() as client:
-                interaction = client.interactions.create(
-                    model=IMAGE_MODEL,
-                    input=prompt,
-                    response_format={"type": "image", "aspect_ratio": aspect_ratio},
-                )
+            ![Workflow showing the reference-image check, brief clarification and screenplay revision loops, followed by storyboard, cinematography, and MP4 output](attachment:production-workflow.svg)
 
-            image_data = getattr(interaction.output_image, "data", None)
-            if not image_data:
-                raise RuntimeError(f"Interaction {interaction.id} returned no image.")
+            In the diagram, your note about the lantern follows the **Revise** loop back to the Screenwriter. Only the approved screenplay moves on to Storyboard and Cinematography.
 
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with (
-                Image.open(BytesIO(base64.b64decode(image_data))) as image,
-                destination.open("xb") as output,
-            ):
-                image.save(output, format="PNG")
-
-            return {"image_path": str(destination), "interaction_id": interaction.id}
-
-
-        def generate_video(
-            prompt: str,
-            reference_image_path: str,
-            output_path: str,
-            aspect_ratio: str = "16:9",
-        ) -> dict[str, str | None]:
-            """Generate one video shot from an approved reference image.
-
-            Args:
-                prompt: Action, camera movement, and sound for the shot.
-                reference_image_path: Existing image used as the opening frame.
-                output_path: New MP4 path supplied by the workflow.
-                aspect_ratio: Requested video aspect ratio.
-
-            Returns:
-                Absolute video path and the Gemini interaction ID.
-
-            Raises:
-                FileNotFoundError: If the reference image does not exist.
-                ValueError: If the input is not an image or output is not MP4.
-                FileExistsError: If the destination already exists.
-                RuntimeError: If Gemini returns no inline video data.
+            Based on the [Production workflow](agents/production_workflow/agent.py) and [Screenwriter workflow](agents/screenwriter_workflow/agent.py).
             """
-            reference = Path(reference_image_path).resolve()
-            if not reference.exists():
-                raise FileNotFoundError(reference)
-
-            mime_type, _ = mimetypes.guess_type(reference.name)
-            if not mime_type or not mime_type.startswith("image/"):
-                raise ValueError("Use a reference image with a recognized extension.")
-
-            destination = Path(output_path).resolve()
-            if destination.suffix.lower() != ".mp4":
-                raise ValueError("The video output path must end in .mp4.")
-            if destination.exists():
-                raise FileExistsError(destination)
-
-            with genai.Client(
-                vertexai=False,
-                http_options=types.HttpOptions(api_version="v1beta"),
-            ) as client:
-                interaction = client.interactions.create(
-                    model=VIDEO_MODEL,
-                    input=[
-                        {
-                            "type": "image",
-                            "mime_type": mime_type,
-                            "data": base64.b64encode(reference.read_bytes()).decode("ascii"),
-                        },
-                        {
-                            "type": "text",
-                            "text": f"Use the image as the opening frame. {prompt}",
-                        },
-                    ],
-                    generation_config={"video_config": {"task": "image_to_video"}},
-                    response_format={
-                        "type": "video",
-                        "aspect_ratio": aspect_ratio,
-                        "delivery": "inline",
-                    },
-                )
-
-            video_data = getattr(interaction.output_video, "data", None)
-            if not video_data:
-                raise RuntimeError(f"Interaction {interaction.id} returned no video.")
-
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with destination.open("xb") as output:
-                output.write(base64.b64decode(video_data))
-
-            return {"video_path": str(destination), "interaction_id": interaction.id}
-        '''
-    ),
-    markdown(
-        """
-        ## Cast the producer, screenwriter, and shot designer
-
-        The screenwriter plans the action and how the shot ends. The shot designer turns that draft into an opening-frame prompt and a motion prompt. The producer calls those two agents in order and returns their combined plan.
-
-        **API use.** Configures three ADK agents to use the Gemini Interactions API for text generation. ADK's `AgentTool` lets the producer call the two specialists. No model request runs during setup.
-        """
-    ),
-    code(
-        '''
-        interaction_model = Gemini(model=TEXT_MODEL, use_interactions_api=True)
-
-        screenwriter_agent = Agent(
-            name="screenwriter",
-            model=interaction_model,
-            description="Writes a concise screenplay for one continuous microfilm shot.",
-            instruction=(
-                "Turn the supplied story idea into a vivid screenplay lasting only a few seconds. "
-                "Keep one clear emotional beat, one location, and one continuous action. "
-                "Return only the screenplay text."
-            ),
-        )
-
-        shot_designer_agent = Agent(
-            name="shot_designer",
-            model=interaction_model,
-            description="Turns an approved screenplay into consistent image and motion prompts.",
-            instruction=(
-                "Create exactly two labeled prompts from the screenplay. "
-                "REFERENCE_PROMPT describes the opening frame before movement begins. "
-                "VIDEO_PROMPT describes only the following action, camera movement, and sound. "
-                "Repeat important character, prop, lighting, and setting details so the prompts agree."
-            ),
-        )
-
-        producer_agent = Agent(
-            name="producer",
-            model=interaction_model,
-            description="Coordinates the screenplay and shot-design specialists.",
-            instruction=(
-                "For every story idea, call the screenwriter first. Then pass its complete screenplay "
-                "to the shot designer. Return only a JSON object with three non-empty string fields: "
-                "script, reference_prompt, and video_prompt. Use the shot designer's prompts verbatim."
-            ),
-            tools=[
-                AgentTool(agent=screenwriter_agent),
-                AgentTool(agent=shot_designer_agent),
-            ],
-        )
-        '''
-    ),
-    markdown(
-        """
-        ## Listen in on the production meeting
-
-        This cell sets up the ADK runner. When the producer calls a specialist, the notebook prints the call so you can see how the screenplay becomes a shot plan. The session keeps the conversation available for follow-up notes while the kernel is running.
-
-        **API use.** Defines how to use ADK’s `Runner` to send a message to an agent and read its events. The runner sends Gemini requests when a later cell invokes it.
-        """
-    ),
-    code(
-        '''
-        def print_tool_events(event: object) -> None:
-            """Print function calls and responses found on an ADK event.
-
-            Args:
-                event: ADK event emitted by the runner.
-            """
-            content = getattr(event, "content", None)
-            if not content or not content.parts:
-                return
-
-            for part in content.parts:
-                function_call = getattr(part, "function_call", None)
-                function_response = getattr(part, "function_response", None)
-                if function_call:
-                    print(f"🔧 {function_call.name}: {function_call.args}")
-                if function_response:
-                    print(f"✅ {function_response.name}: {function_response.response}")
-
-
-        async def call_agent(
-            agent: Agent,
-            query: str,
-            app_name: str,
-            session_id: str,
-            session_service: InMemorySessionService,
-            user_id: str = "film_maker",
-        ) -> str:
-            """Run one ADK agent turn and return its final text.
-
-            Args:
-                agent: Root ADK agent to run.
-                query: User message for the turn.
-                app_name: Application namespace for the runner.
-                session_id: Session identifier to create or reuse.
-                session_service: In-memory session store.
-                user_id: User identifier that owns the session.
-
-            Returns:
-                Final text emitted by the agent.
-
-            Raises:
-                RuntimeError: If the agent escalates or returns no final text.
-            """
-            session = await session_service.get_session(
-                app_name=app_name,
-                user_id=user_id,
-                session_id=session_id,
-            )
-            if session is None:
-                await session_service.create_session(
-                    app_name=app_name,
-                    user_id=user_id,
-                    session_id=session_id,
-                )
-
-            runner = Runner(
-                agent=agent,
-                app_name=app_name,
-                session_service=session_service,
-            )
-            message = types.Content(role="user", parts=[types.Part(text=query)])
-            final_text: str | None = None
-
-            async for event in runner.run_async(
-                user_id=user_id,
-                session_id=session_id,
-                new_message=message,
-            ):
-                print_tool_events(event)
-                if event.actions.escalate:
-                    raise RuntimeError(event.error_message or "The agent escalated the run.")
-                if event.is_final_response() and event.content and event.content.parts:
-                    text = "".join(part.text or "" for part in event.content.parts).strip()
-                    if text:
-                        final_text = text
-
-            if final_text is None:
-                raise RuntimeError("The agent returned no final response.")
-            return final_text
-        '''
-    ),
-    markdown(
-        """
-        ## Generate the shot plan
-
-        Run this cell to turn the brief above into a screenplay, a reference prompt for the opening image, and a video prompt for the following action. Check that the motion starts where the opening frame leaves off.
-
-        **API use.** ADK runs the producer and its specialists through live Gemini Interactions API text calls. Their output is a shot plan for review. Image and video calls happen during production.
-        """
-    ),
-    code(
-        '''
-        APPROVE_PLAN = False
-        production_plan = None
-        if not STORY_IDEA.strip():
-            raise ValueError("Enter your creative brief in STORY_IDEA near the top.")
-
-        planning_sessions = InMemorySessionService()
-        plan_text = await call_agent(
-            agent=producer_agent,
-            query=STORY_IDEA,
-            app_name="microfilm_planning",
-            session_id="shot_planning",
-            session_service=planning_sessions,
-        )
-        plan_text = plan_text.strip()
-        if plan_text.startswith("```") and plan_text.endswith("```"):
-            plan_text = plan_text.partition("\\n")[2].removesuffix("```").strip()
-        draft_plan = json.loads(plan_text)
-        sections = {
-            "script": "Screenplay",
-            "reference_prompt": "Reference image prompt",
-            "video_prompt": "Video prompt",
-        }
-        if not isinstance(draft_plan, dict) or any(
-            not isinstance(draft_plan.get(key), str) or not draft_plan[key].strip()
-            for key in sections
-        ):
-            raise ValueError("The producer did not return a complete shot plan.")
-        production_plan = draft_plan
-        for key, heading in sections.items():
-            display(Markdown(f"### {heading}\\n\\n{production_plan[key]}"))
-        '''
-    ),
-    markdown(
-        """
-        ## Give the crew a note or green-light the shot
-
-        Keep `APPROVE_PLAN` at `False` while you review. To revise the plan, edit the brief near the top, run that cell, then regenerate the plan. Generating a plan resets approval.
-
-        When you’re happy with the plan, set `APPROVE_PLAN` to `True` and run this cell before moving on to the billable media steps.
-
-        **API use.** Records your approval locally. No agent or model runs in this cell.
-        """
-    ),
-    code(
-        '''
-        APPROVE_PLAN = False
-
-        if not APPROVE_PLAN:
-            print("Plan is waiting for approval. No image or video was generated.")
-        '''
-    ),
-    markdown(
-        """
-        ## Brief the production agent
-
-        The production agent calls a tool that uses the approved plan. Python passes `reference_prompt` directly to Nano Banana. Once the PNG is saved, Python passes its path and `video_prompt` to Gemini Omni.
-
-        **API use.** Defines an ADK agent with access to one rendering tool. The tool uses the approved prompts for both Gemini Interactions API media requests. This cell only defines the agent setup.
-        """
-    ),
-    code(
-        '''
-        def make_production_agent(plan: dict[str, str], run_dir: Path) -> Agent:
-            """Create a production agent with a tool bound to an approved shot plan.
-
-            Args:
-                plan: Validated plan containing the reference and video prompts.
-                run_dir: Fresh directory for the generated image and video.
-
-            Returns:
-                An ADK agent that can render the approved shot.
-            """
-            reference_prompt = plan["reference_prompt"]
-            video_prompt = plan["video_prompt"]
-
-            def render_approved_shot() -> dict[str, str]:
-                """Render the approved shot and return the saved image and video paths."""
-                image_path = str(run_dir / "reference.png")
-                video_path = str(run_dir / "film.mp4")
-                generate_image(prompt=reference_prompt, output_path=image_path)
-                generate_video(
-                    prompt=video_prompt,
-                    reference_image_path=image_path,
-                    output_path=video_path,
-                )
-                return {"image_path": image_path, "video_path": video_path}
-
-            return Agent(
-                name="production_manager",
-                model=interaction_model,
-                description="Renders one approved shot.",
-                instruction="Call render_approved_shot once and report the saved files.",
-                tools=[render_approved_shot],
-            )
-        '''
-    ),
-    markdown(
-        """
-        ## Roll camera on the approved shot
-
-        Run this cell to send the approved plan to production. The crew’s take goes in a fresh folder under `outputs/`, with the opening frame and clip saved together.
-
-        **API use.** With approval, ADK makes a live Gemini text call to the production agent. Its tool calls Nano Banana with `reference_prompt`, then Gemini Omni with the generated image and `video_prompt`. These requests can incur charges.
-        """
-    ),
-    code(
-        '''
-        rendered_film: dict[str, str] | None = None
-
-        if APPROVE_PLAN:
-            if production_plan is None:
-                raise ValueError("Generate and review a shot plan before rendering.")
-            run_dir = Path(mkdtemp(prefix="agents-", dir=OUTPUT_ROOT.resolve()))
-            reference_path = run_dir / "reference.png"
-            video_path = run_dir / "film.mp4"
-
-            production_sessions = InMemorySessionService()
-            production_report = await call_agent(
-                agent=make_production_agent(production_plan, run_dir),
-                query="Render the approved shot.",
-                app_name="microfilm_production",
-                session_id=run_dir.name,
-                session_service=production_sessions,
-            )
-            rendered_film = {
-                "run_dir": str(run_dir),
-                "reference_image_path": str(reference_path),
-                "video_path": str(video_path),
-                "report": production_report,
+        ),
+        attachments={
+            "production-workflow.svg": {
+                "image/svg+xml": b64encode(
+                    (ROOT / "assets" / "production-workflow.svg").read_bytes()
+                ).decode("ascii")
             }
-            display(Markdown(production_report))
-        '''
+        },
     ),
     markdown(
         """
-        ## Screen the crew’s take
+        ## Run the demo in ADK Web
 
-        This cell checks that the still and clip exist, then displays them in order. Check that the clip opens as planned and that the action, camera movement, and ending follow the approved prompts.
+        Install the project dependencies and configure Gemini access using the [README](README.md#quick-start). Run the following command in a terminal from the repository root.
 
-        **API use.** Jupyter reads and displays the saved PNG and MP4 locally. No Gemini request is sent.
-        """
-    ),
-    code(
-        '''
-        if rendered_film is not None:
-            image_path = Path(rendered_film["reference_image_path"])
-            video_path = Path(rendered_film["video_path"])
-            if not image_path.exists() or not video_path.exists():
-                raise FileNotFoundError("The production agent did not create both expected files.")
+        ```bash
+        uv run adk web .
+        ```
 
-            display(NotebookImage(filename=str(image_path), width=640))
-            display(
-                NotebookVideo(
-                    filename=str(video_path),
-                    embed=True,
-                    mimetype="video/mp4",
-                    width=640,
-                )
-            )
-        else:
-            print("Approve and run the production cells when you are ready for the premiere.")
-        '''
-    ),
-    markdown(
-        """
-        ## Compare the two takes
+        Open the URL printed in the terminal and select **agents.production_workflow**. Attach a reference image and try this brief.
 
-        If you ran [Notebook 1](1_standalone_pipeline.ipynb) with the same brief, compare the clips and the plans behind them. Look at which creative decisions each workflow makes visible and where you would give feedback before the next render.
+        > Make an 18-second short film about a fox that finds a lantern in a foggy forest. Use narration and no character dialogue. Save the lantern’s glow for the second shot.
+
+        That brief uses **narrative** mode. For your own film, choose **dialogue** for character speech or **mixed** for both. You can also specify the language, genre, or visual style.
+
+        Reply to the crew’s questions and review the screenplay for story and timing. Choose **no** to send revision notes or **yes** to clear the draft for production. When rendering finishes, open **output_videos/combined_movie.mp4** to review the cut. The individual clips are in the same folder.
         """
     ),
 ]

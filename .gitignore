@@ -18,3 +18,4 @@ wheels/
 # Notebook state and generated media
 .ipynb_checkpoints/
 outputs/
+/output_videos/

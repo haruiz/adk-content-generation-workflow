@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="778" viewBox="192 0 768 778" role="img" aria-labelledby="title description">
+  <title id="title">ADK movie production workflow</title>
+  <desc id="description">An image check gates the screenwriter workflow. Brief intake loops through clarification, and screenplay approval loops through revision. Approval advances to the storyboard agent and then the cinematography agent, which renders and joins MP4 clips.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#496680"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, sans-serif; fill: #183048; }
+      .heading { font-size: 17px; font-weight: 700; }
+      .detail { font-size: 14px; fill: #36546b; }
+      .label { font-size: 13px; font-weight: 600; fill: #36546b; }
+      .group-label { font-size: 14px; font-weight: 700; fill: #36546b; }
+      .box { fill: #ffffff; stroke: #8ea9bf; stroke-width: 1.5; }
+      .agent { fill: #e5f2ff; stroke: #6a9ac5; stroke-width: 1.5; }
+      .human { fill: #fff5df; stroke: #b69752; stroke-width: 1.5; }
+      .edge { fill: none; stroke: #496680; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="192" width="768" height="778" rx="18" fill="#f4f8fb"/>
+  <rect x="220" y="184" width="714" height="321" rx="14" fill="#edf4fa" stroke="#8ea9bf" stroke-dasharray="5 4"/>
+  <text x="240" y="208" class="group-label">SCREENWRITER WORKFLOW</text>
+
+  <path class="edge" d="M 460 70 V 100"/>
+  <path class="edge" d="M 612 127 H 702"/>
+  <text x="657" y="118" text-anchor="middle" class="label">Missing</text>
+  <path class="edge" d="M 460 154 V 227"/>
+  <text x="470" y="178" class="label">Image attached</text>
+  <path class="edge" d="M 612 240 H 702"/>
+  <text x="657" y="231" text-anchor="middle" class="label">Incomplete</text>
+  <path class="edge" d="M 702 270 H 612"/>
+  <text x="657" y="289" text-anchor="middle" class="label">Reply</text>
+  <path class="edge" d="M 460 283 V 325"/>
+  <text x="471" y="309" class="label">Complete brief</text>
+  <path class="edge" d="M 460 381 V 423"/>
+  <text x="471" y="407" class="label">Draft</text>
+  <path class="edge" d="M 612 451 H 702"/>
+  <text x="657" y="442" text-anchor="middle" class="label">Revise</text>
+  <path class="edge" d="M 811 423 V 353 H 612"/>
+  <text x="704" y="344" class="label">Revision notes</text>
+  <path class="edge" d="M 460 479 V 532"/>
+  <text x="471" y="524" class="label">Approved screenplay</text>
+  <path class="edge" d="M 460 588 V 613"/>
+  <text x="471" y="605" class="label">Chunk plan + saved image</text>
+  <path class="edge" d="M 460 669 V 694"/>
+  <text x="471" y="687" class="label">Render and join</text>
+
+  <g text-anchor="middle">
+    <rect x="308" y="16" width="304" height="54" rx="10" class="box"/>
+    <text x="460" y="38" class="heading">Creative brief in ADK Web</text>
+    <text x="460" y="57" class="detail">Story idea and reference image</text>
+    <rect x="308" y="100" width="304" height="54" rx="10" class="box"/>
+    <text x="460" y="132" class="heading">Validate reference image</text>
+    <rect x="702" y="100" width="216" height="54" rx="10" class="human"/>
+    <text x="810" y="122" class="heading">Ask for an image</text>
+    <text x="810" y="142" class="detail">End this run</text>
+
+    <rect x="308" y="227" width="304" height="56" rx="10" class="agent"/>
+    <text x="460" y="250" class="heading">Movie Brief Reader</text>
+    <text x="460" y="271" class="detail">Extract description, duration, and story mode</text>
+    <rect x="702" y="227" width="216" height="56" rx="10" class="human"/>
+    <text x="810" y="250" class="heading">Request brief details</text>
+    <text x="810" y="271" class="detail">Wait for the user’s reply</text>
+
+    <rect x="308" y="325" width="304" height="56" rx="10" class="agent"/>
+    <text x="460" y="348" class="heading">Screenwriter agent</text>
+    <text x="460" y="369" class="detail">Write or revise the timed screenplay</text>
+    <rect x="308" y="423" width="304" height="56" rx="10" class="human"/>
+    <text x="460" y="446" class="heading">Screenplay approval</text>
+    <text x="460" y="467" class="detail">User reviews the completed draft</text>
+    <rect x="702" y="423" width="216" height="56" rx="10" class="human"/>
+    <text x="810" y="456" class="heading">Request feedback</text>
+
+    <rect x="308" y="532" width="304" height="56" rx="10" class="agent"/>
+    <text x="460" y="555" class="heading">Storyboard agent</text>
+    <text x="460" y="576" class="detail">Convert the script into timed video chunks</text>
+    <rect x="308" y="613" width="304" height="56" rx="10" class="agent"/>
+    <text x="460" y="636" class="heading">Cinematography agent</text>
+    <text x="460" y="657" class="detail">Generate clips in order with Gemini Omni</text>
+    <rect x="308" y="694" width="304" height="56" rx="10" class="box"/>
+    <text x="460" y="717" class="heading">Joined movie and source clips</text>
+    <text x="460" y="738" class="detail">output_videos/combined_movie.mp4</text>
+  </g>
+</svg>

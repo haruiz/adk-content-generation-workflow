@@ -2,27 +2,23 @@
 
 Companion repository for **Content Creation Workflow with Google ADK**, presented at **Miami DevFest** by **Henry Ruiz** and **Margaret Maynard-Reid**.
 
-The talk follows one tiny film—from a story idea to a generated video—to compare two ways of coordinating Gemini text, image, and video models:
+The talk follows a short film from the first story idea to the finished cut. It compares two ways of coordinating Gemini text, image, and video models.
 
-1. a fixed Python pipeline that calls the standalone APIs directly; and
-2. a Google Agent Development Kit (ADK) workflow where specialist agents plan the creative handoffs and tools render the approved result.
+1. A fixed Python pipeline that calls the Gemini APIs directly.
+2. An ADK Web workflow where you act as producer. You set the brief and approve the screenplay, then specialist agents plan, render, and assemble the film.
 
 ## Choose your path
 
 | Notebook | Approach | Best for |
 | --- | --- | --- |
 | [`1_standalone_pipeline.ipynb`](1_standalone_pipeline.ipynb) | Direct API calls in a fixed sequence | Learning the media stack and keeping orchestration explicit |
-| [`2_agent_pipeline.ipynb`](2_agent_pipeline.ipynb) | ADK agents plus image and video tools | Role-based revisions, visible handoffs, and human approval before rendering |
+| [`2_agent_pipeline.ipynb`](2_agent_pipeline.ipynb) | Producer walkthrough in ADK Web | Setting the brief, reviewing the screenplay, and following the handoffs through the finished cut |
 
-Both notebooks tell the same story so the orchestration—not the prompt—stays at the center of the comparison.
+Use the same story idea in both demos to compare how the creative decisions are made.
 
 ## What the demo creates
 
-Each completed run writes a unique folder under `outputs/` containing:
-
-- `script.txt` in the standalone workflow;
-- `reference.png`, the approved opening frame; and
-- `film.mp4`, the generated video clip.
+The standalone workflow writes `script.txt`, `reference.png`, and `film.mp4` to a run folder under `outputs/`. The ADK Web workflow accepts a reference image and writes individual clips and `combined_movie.mp4` under `output_videos/`.
 
 Generated media is intentionally ignored by Git. It can be large, costly to reproduce, and may contain local creative experiments.
 
@@ -56,30 +52,38 @@ The `.env` file is ignored by Git. Never commit a real API key.
 uv run jupyter lab
 ```
 
-Start with the standalone notebook and enter a creative brief in `STORY_IDEA` near the top. Use that same brief in the agent notebook to see which responsibilities move from Python into ADK.
+Start with the standalone notebook and enter a creative brief in `STORY_IDEA` near the top. The second notebook explains the agent workflow and shows how to try the same brief in ADK Web.
+
+### Run the agents in ADK Web
+
+Install FFmpeg and make sure both `ffmpeg` and `ffprobe` are on your `PATH` for video assembly. Run the following command from the repository root.
+
+```bash
+uv run adk web .
+```
+
+1. Open the URL printed in the terminal and select `agents.production_workflow`.
+2. Attach a reference image and provide a story description, target runtime, and audio direction. Choose **narrative** for narration, **dialogue** for character speech, or **mixed** for both.
+3. Answer any questions about the brief. Review the screenplay for story, pacing, and tone. Reply **no** to send revision notes or **yes** to clear the draft for production.
+4. Open `output_videos/combined_movie.mp4` to review the finished cut. The individual clips are in the same folder.
 
 ## Models used in the talk
 
-The notebooks currently name these models:
+The standalone notebook uses these models:
 
 - `gemini-4-hydrogen` for writing and agent reasoning;
 - `gemini-nano-banana-2.1` for the opening-frame image; and
 - `gemini-omni-1.2-flash` for image-to-video generation.
 
-These models may require preview access and can incur usage charges. Model availability varies by account, so update the constants near the top of each notebook when your environment uses a different compatible model.
+These models may require preview access and can incur usage charges. The ADK Web demo configures its models under `agents/`.
 
-## How the two approaches differ
+## What the producer hands off
 
-The standalone workflow is a dependable production line: text → image → video. Python owns every transition, which makes failures and reruns easy to reason about.
+The Movie Brief Reader gathers the creative requirements so the Screenwriter can draft a timed script. You decide when that draft is ready. After approval, the Storyboard agent turns the screenplay into a shot plan with continuity notes for each cut. The Cinematography agent uses the plan and the original reference image to render the clips in order and join them into the finished movie.
 
-The agent workflow introduces a small creative crew:
+Each handoff gives the next agent a specific deliverable. Reviewing story and timing at the screenplay stage helps avoid paying to rerender clips for changes that could have been made in the draft.
 
-- a screenwriter develops the emotional beat;
-- a shot designer separates the opening frame from the following motion;
-- a producer coordinates their handoff; and
-- a production agent calls media tools only after human approval.
-
-That extra structure is useful when feedback should return to one role without restarting every creative decision.
+[View the production workflow diagram](assets/production-workflow.svg).
 
 ## Repository layout
 
@@ -87,6 +91,9 @@ That extra structure is useful when feedback should return to one role without r
 .
 ├── 1_standalone_pipeline.ipynb
 ├── 2_agent_pipeline.ipynb
+├── agents/
+├── assets/
+│   └── production-workflow.svg
 ├── scripts/
 │   └── build_notebooks.py
 ├── .env.example
@@ -102,22 +109,20 @@ uv run python scripts/build_notebooks.py
 
 ## Validate before the talk
 
-The notebooks make live API calls, so a full top-to-bottom run requires valid credentials, model access, time, and quota. The repository can still be checked offline with:
+Live generation requires Gemini credentials, model access, time, and quota. Check the notebook files offline with:
 
 ```bash
-uv run python scripts/build_notebooks.py
 uv run python -m py_compile scripts/build_notebooks.py
 uv run python -m jupyter nbconvert --to notebook --stdout 1_standalone_pipeline.ipynb >/dev/null
 uv run python -m jupyter nbconvert --to notebook --stdout 2_agent_pipeline.ipynb >/dev/null
 ```
 
-Before presenting, run each live generation path once and confirm the expected files appear under `outputs/`.
+Before presenting, check that the standalone notebook writes to `outputs/` and ADK Web writes to `output_videos/`.
 
 ## Safety and cost notes
 
 - The standalone notebook generates media as soon as its premiere cell runs.
-- The agent notebook defaults to `APPROVE_PLAN = False`; set it to `True` only after reviewing the plan.
-- Every run uses a new folder to avoid silently overwriting previous work.
+- In ADK Web, approving the screenplay allows the workflow to proceed to video generation.
 - Do not commit `.env`, notebook checkpoints, generated media, or local IDE settings.
 
 ## License
